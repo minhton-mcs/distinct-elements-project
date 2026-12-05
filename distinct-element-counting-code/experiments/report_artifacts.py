@@ -255,6 +255,226 @@ def e4(out):
     return crit
 
 
+def mean_ci(x):
+    """Mean and half-width of its normal 95% confidence interval."""
+    x = np.asarray(x, dtype=float)
+    return x.mean(), 1.96 * x.std(ddof=1) / math.sqrt(len(x))
+
+
+# ------------------------------------------------------------------- E1 m-sweep and time
+def e1_msweep(out):
+    """E1 space and time against m: S2 (F0 = m) at eps = 0.2, delta = 0.1, 200 seeds per m."""
+    df = load("e1m")
+    lines = [r"\begin{tabular}{@{}rrrrrrrrr@{}}", r"\toprule",
+             r"\(m = \Fzero\) & \(\thresh\) & \(\thresh/\Fzero\) & largest sample & \(h\) & "
+             r"\(h\thresh/m\) & failures & ns/item (mean \(\pm\) 95\% CI) & median \\", r"\midrule"]
+    rows = []
+    for m in sorted(df.m.unique()):
+        g = df[df.m == m]
+        tau, f0 = int(g.thresh.iloc[0]), int(g.true_count.iloc[0])
+        assert (g.stored <= tau).all(), "space invariant violated"
+        h = f"{int(g.halvings.min())}" if g.halvings.min() == g.halvings.max() else \
+            f"{int(g.halvings.min())}--{int(g.halvings.max())}"
+        mu, ci = mean_ci(g.ns_per_item)
+        rows.append(dict(m=m, tau=tau, work=(g.halvings * tau / m).mean(), ns=mu, ci=ci))
+        lines.append(f"{m:,} & {tau:,} & {num(tau / f0)} & {int(g.stored.max()):,} & {h} & "
+                     f"{num((g.halvings * tau / m).mean())} & {outside(g, 0.2)} of {len(g)} & "
+                     rf"{mu:.0f} \(\pm\) {ci:.0f} & {g.ns_per_item.median():.0f} \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    write(f"{out}/tables/e1_msweep.tex", lines)
+    return pd.DataFrame(rows)
+
+
+def e1_time(out):
+    """E1 time against the threshold, from the E2 runs (m fixed, tau_c varied)."""
+    df = load("e2")
+    lines = [r"\begin{tabular}{@{}rr" + "rr" * 3 + r"@{}}", r"\toprule",
+             r" & & \multicolumn{2}{c}{S1 uniform} & \multicolumn{2}{c}{S2 all-distinct}"
+             r" & \multicolumn{2}{c}{S3 Zipf} \\",
+             r"\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}",
+             r"\(c\) & \(\thresh_c\)" + r" & ns/item & \(h\thresh_c/m\)" * 3 + r" \\", r"\midrule"]
+    rows = []
+    for c in sorted(df.thresh_scale.unique(), reverse=True):
+        cells, tau = [], None
+        for kind in STREAM_ORDER:
+            g = df[(df.stream == kind) & (df.thresh_scale == c)]
+            tau = int(g.thresh.iloc[0])
+            mu, ci = mean_ci(g.ns_per_item)
+            work = (g.halvings * tau / g.m).mean()
+            rows.append(dict(kind=kind, c=c, tau=tau, ns=mu, ci=ci, work=work))
+            cells += [rf"{mu:.0f} \(\pm\) {ci:.0f}", num(work)]
+        lines.append(f"{frac(c)} & {tau:,} & " + " & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    write(f"{out}/tables/e1_time.tex", lines)
+    return pd.DataFrame(rows)
+
+
+# -------------------------------------------------------------------------- E3b
+def e3b(out):
+    """Section 4.1.5, E3b: each baseline at its formula setting, failure rate against delta,
+    next to CVM at the same (eps, delta) from E1."""
+    df, cvm = load("e3b"), load("e1")
+    df["params"] = df.est_params.map(json.loads)
+    lines = [r"\begin{tabular}{@{}llrr" + "r" * 3 + r"rcc@{}}", r"\toprule",
+             r" & & & & \multicolumn{3}{c}{failures of 2,000} & & \multicolumn{2}{c}{meets \(\delta\)} \\",
+             r"\cmidrule(lr){5-7}\cmidrule(l){9-10}",
+             r"\(\varepsilon\) & estimator (setting) & parameter & state (B) & S1 & S2 & S3 & "
+             r"largest \(\delta^+\) & 0.1 & 0.01 \\", r"\midrule"]
+    rows = []
+    for eps in (0.2, 0.3, 0.5):
+        entries = []
+        for delta in (0.1, 0.01):
+            g = cvm[(cvm.eps == eps) & (cvm.delta == delta)]
+            entries.append((f"CVM (theorem, \\(\\delta = {delta:g}\\))", rf"\(\thresh = {int(g.thresh.iloc[0]):,}\)",
+                            int(g.memory_bytes.iloc[0]), g))
+        for est, name, label in (("hll", "b", "HLL (RSE)"), ("kmv", "k", "KMV (RSE)")):
+            sel = df[(df.estimator == est) & df.params.map(lambda p: p.get("setting") == "rse"
+                                                         and eps in p["eps_targets"])]
+            v = sel.params.iloc[0][name]
+            par = rf"\(r = {2 ** v:,}\)" if est == "hll" else rf"\(k = {v:,}\)"
+            entries.append((label, par, int(sel.memory_bytes.iloc[0]), sel))
+        for delta in (0.1, 0.01):
+            sel = df[(df.estimator == "kmv") & df.params.map(lambda p: p.get("setting") == "chebyshev"
+                                                           and p["eps"] == eps and p["delta"] == delta)]
+            entries.append((f"KMV (Chebyshev, \\(\\delta = {delta:g}\\))", rf"\(k = {sel.params.iloc[0]['k']:,}\)",
+                            int(sel.memory_bytes.iloc[0]), sel))
+        for i, (label, par, mem, g) in enumerate(entries):
+            ks = [outside(g[g.stream == kind], eps) for kind in STREAM_ORDER]
+            ns = [len(g[g.stream == kind]) for kind in STREAM_ORDER]
+            assert ns == [2000, 2000, 2000], (label, ns)
+            hi = max(wilson(k, n)[1] for k, n in zip(ks, ns))
+            ok = {d: "yes" if hi <= d else "no" for d in (0.1, 0.01)}
+            rows.append(dict(eps=eps, label=label, mem=mem, k=ks, hi=hi, ok01=hi <= 0.1, ok001=hi <= 0.01))
+            lead = f"{eps:g}" if i == 0 else ""
+            lines.append(f"{lead} & {label} & {par} & {mem:,} & " + " & ".join(f"{k:,}" for k in ks) +
+                         f" & {num(hi, 4)} & {ok[0.1]} & {ok[0.01]} \\\\")
+        if eps != 0.5:
+            lines.append(r"\addlinespace")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    write(f"{out}/tables/e3b_target.tex", lines)
+    return pd.DataFrame(rows)
+
+
+# ----------------------------------------------------------- E4 baselines (harness E5b)
+def e4_baselines(out):
+    """Section 4.1.5, E4 for HLL and KMV at B = 1 KiB: estimates must be identical across the four
+    orders for every seed, because the final sketch depends only on the set of hashed items."""
+    df = load("e5b")
+    df["order"] = df["stream_params"].map(lambda s: json.loads(s)["order"])
+    lines = [r"\begin{tabular}{@{}lrrrrrr@{}}", r"\toprule",
+             r"estimator & runs per order & seeds identical in all orders & failures & "
+             r"mean \(|\mathrm{err}|\) & 95th pct & mean signed \\", r"\midrule"]
+    rows = []
+    for est in ("hll", "kmv"):
+        g = df[df.estimator == est]
+        wide = g.pivot(index="seed", columns="order", values="estimate")
+        same = int((wide.nunique(axis=1) == 1).sum())
+        per = g.groupby("order").size()
+        assert per.nunique() == 1
+        r = g[g.order == "random"]
+        rows.append(dict(est=est, n=int(per.iloc[0]), same=same))
+        lines.append(f"{EST_NAMES[est]} & {int(per.iloc[0]):,} & {same:,} & {outside(r, 0.2)} & "
+                     f"{num(r.rel_error.mean(), 4)} & {num(r.rel_error.quantile(0.95), 4)} & "
+                     rf"\({r.signed.mean():+.4f}\) \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    write(f"{out}/tables/e4_baselines.tex", lines)
+    return pd.DataFrame(rows)
+
+
+# ------------------------------------------------------------------- E5 (harness Real)
+REAL_NAMES = {"data/NASA_access_log_Jul95.gz": "R1 NASA", "data/clarknet_access_log_Aug28.gz": "R2 ClarkNet"}
+
+
+def real(out):
+    """Section 4.1.5, E5: E1 and E3a on the two real logs."""
+    df = load("real")
+    df["src"] = df.stream_params.map(lambda s: REAL_NAMES[json.loads(s)["path"]])
+    df["budget"] = pd.to_numeric(df.memory_budget_bytes, errors="coerce")
+    srcs = list(REAL_NAMES.values())
+
+    acc = df[df.budget.isna()]
+    lines = [r"\begin{tabular}{@{}lrrrrcrrrrr@{}}", r"\toprule",
+             r" & & & & & & & & \multicolumn{3}{c}{error\(/\varepsilon\)} \\", r"\cmidrule(l){9-11}",
+             r"Stream & \(\varepsilon\) & \(\delta\) & \(\thresh\) & \(\thresh/\Fzero\) & \(h\) & failures & "
+             r"\(\delta^+\) & mean & 95th & max \\", r"\midrule"]
+    acc_rows = []
+    for i, src in enumerate(srcs):
+        for j, (eps, delta) in enumerate((e, d) for e in (0.2, 0.3, 0.5) for d in (0.1, 0.01)):
+            g = acc[(acc.src == src) & (acc.eps == eps) & (acc.delta == delta)]
+            tau, f0 = int(g.thresh.iloc[0]), int(g.true_count.iloc[0])
+            assert (pd.to_numeric(g.stored) <= tau).all(), "space invariant violated"
+            k = outside(g, eps)
+            h = f"{int(g.halvings.min())}" if g.halvings.min() == g.halvings.max() else \
+                f"{int(g.halvings.min())}--{int(g.halvings.max())}"
+            acc_rows.append(dict(src=src, eps=eps, delta=delta, f0=f0, tau=tau, k=k, hi=wilson(k, len(g))[1],
+                                 emean=g.rel_error.mean() / eps, p95=g.rel_error.quantile(0.95) / eps,
+                                 mx=g.rel_error.max() / eps, n=len(g),
+                                 z=g.signed.mean() / (g.signed.std(ddof=1) / math.sqrt(len(g)))))
+            r = acc_rows[-1]
+            lines.append(f"{src if j == 0 else ''} & {eps:g} & {delta:g} & {tau:,} & {num(tau / f0)} & {h} & "
+                         f"{k} & {num(r['hi'], 4)} & {num(r['emean'])} & {num(r['p95'])} & {num(r['mx'])} \\\\")
+        if i < len(srcs) - 1:
+            lines.append(r"\addlinespace")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    write(f"{out}/tables/e5_accuracy.tex", lines)
+
+    mem = df[df.budget.notna()].copy()
+    e3 = load("e3a")
+    lines = [r"\begin{tabular}{@{}lrlrrrrr@{}}", r"\toprule",
+             r"Stream & \(B\) & estimator & state (B) & median \(|\mathrm{err}|\) & 95th pct & "
+             r"S1--S3 95th pct (E3a) & ns/item \\", r"\midrule"]
+    mem_rows = []
+    for i, src in enumerate(srcs):
+        for j, b in enumerate(sorted(mem.budget.unique())):
+            for l, est in enumerate(("cvm", "hll", "kmv")):
+                g = mem[(mem.src == src) & (mem.budget == b) & (mem.estimator == est)]
+                ok = g[g.failed == 0].rel_error
+                syn = e3[(e3.estimator == est) & (e3.memory_budget_bytes == b) & (e3.failed == 0)] \
+                    .groupby("stream").rel_error.quantile(0.95)
+                mem_rows.append(dict(src=src, b=int(b), est=est, med=ok.median(), p95=ok.quantile(0.95),
+                                     syn_lo=syn.min(), syn_hi=syn.max(), bot=int(g.failed.sum()),
+                                     ns=g.ns_per_item.median()))
+                r = mem_rows[-1]
+                lead = src if j == 0 and l == 0 else ""
+                bb = f"{int(b):,}" if l == 0 else ""
+                lines.append(f"{lead} & {bb} & {EST_NAMES[est]} & {int(g.memory_bytes.iloc[0]):,} & "
+                             f"{num(r['med'], 4)} & {num(r['p95'], 4)} & "
+                             f"{num(r['syn_lo'], 3)}--{num(r['syn_hi'], 3)} & {r['ns']:.0f} \\\\")
+        if i < len(srcs) - 1:
+            lines.append(r"\addlinespace")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    write(f"{out}/tables/e5_memory.tex", lines)
+    return pd.DataFrame(acc_rows), pd.DataFrame(mem_rows)
+
+
+# --------------------------------------------------------------------- run manifests
+MANIFESTS = (("E1", "e1"), ("E1 \\(m\\)-sweep", "e1m"), ("E2", "e2"), ("E3b", "e3b"),
+             ("E4 (CVM)", "e5"), ("E4 (baselines)", "e5b"), ("E5", "real"))
+
+
+def manifests(out):
+    """Appendix: where and with what each result file was produced (results/*.manifest.json)."""
+    lines = [r"\begin{tabular}{@{}lrrrl@{}}", r"\toprule",
+             r"Experiment & runs & workers & wall time & commit \\", r"\midrule"]
+    machines = set()
+    for label, name in MANIFESTS:
+        path = f"results/{name}.manifest.json"
+        if not os.path.exists(path):
+            continue
+        recs = [r for r in json.load(open(path)) if r["runs"]]
+        r = recs[-1]
+        m = r["machine"]
+        machines.add((m["cpu"], m["logical_cpus"], round((m["ram_bytes"] or 0) / 2 ** 30), m["os"], m["python"],
+                      m["numpy"], m["pandas"]))
+        commit = (r["git_commit"] or "unknown")[:7] + (" (modified)" if r["git_dirty"] else "")
+        wall = sum(x["wall_seconds"] for x in recs)
+        lines.append(f"{label} & {r['runs']:,} & {r['processes']} & {wall / 60:.1f} min & "
+                     rf"\texttt{{{commit}}} \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    write(f"{out}/tables/run_manifest.tex", lines)
+    return machines
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="../distinct-elements-report")
@@ -262,4 +482,6 @@ if __name__ == "__main__":
     for sub in ("tables", "figures"):
         os.makedirs(f"{args.out}/{sub}", exist_ok=True)
     e1(args.out); e2(args.out); e3a(args.out); e4(args.out)
+    e1_msweep(args.out); e1_time(args.out); e3b(args.out); e4_baselines(args.out); real(args.out)
+    print("machines:", manifests(args.out))
     print("wrote", ", ".join(f"{args.out}/{p}" for p in ("tables", "figures")))

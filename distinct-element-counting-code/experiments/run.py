@@ -17,7 +17,7 @@ import time
 from multiprocessing import Pool
 
 from experiments.registry import ESTIMATORS
-from streams import synthetic
+from streams import real, synthetic
 
 COLUMNS = ["experiment", "config_id", "estimator", "est_params", "eps", "delta", "thresh_scale",
            "stream", "stream_params", "m", "stream_seed", "seed", "true_count", "estimate",
@@ -38,8 +38,15 @@ def _stream(cfg):
     key = (cfg["stream"], json.dumps(cfg["stream_params"], sort_keys=True), cfg["m"], cfg["stream_seed"])
     if key not in _cache:
         _cache.clear()                    # keep only one stream in memory per worker
-        _cache[key] = synthetic.make(cfg["stream"], cfg["m"], cfg["stream_seed"], **cfg["stream_params"])
+        _cache[key] = make_stream(cfg["stream"], cfg["m"], cfg["stream_seed"], **cfg["stream_params"])
     return _cache[key]
+
+
+def make_stream(kind: str, m: int, seed: int = 0, **params):
+    """A synthetic stream by name, or "log": the first m lines of a real log (field `field`)."""
+    if kind == "log":
+        return real.load_log(params["path"], field=params.get("field", 0), sep=params.get("sep"), limit=m)
+    return synthetic.make(kind, m, seed, **params)
 
 
 def run_one(cfg: dict, seed: int) -> dict:

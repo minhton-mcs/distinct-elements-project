@@ -28,10 +28,8 @@ for each experiment, the claim being probed.
 
 \begin{table}[htbp]
 \centering\small
-\caption{Experiments, the claims they test, and their status at the midterm
-checkpoint. \emph{Done}: the full planned grid has run and been analysed;
-\emph{Partial}: some of the grid has run, and the note says what is missing;
-\emph{Planned}: not yet run.}
+\caption{Experiments, the claims they test, and their status. \emph{Done}:
+the full planned grid has run and been analysed.}
 \label{tab:experiments}
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.3cm}@{}}
 \toprule
@@ -42,7 +40,7 @@ E1 & Does CVM meet \cref{thm:main} in accuracy, space and update
   \(\Pr[\text{error} > \varepsilon \text{ or } \bot] \le 5\delta/8\); at most
   \(\thresh = O(\varepsilon^{-2}\log(m/\delta))\) stored items; expected
   amortised \(O(1)\) time per item (\cref{sec:space,sec:time,sec:correctness}) &
-  Partial (no \(m\)-sweep) \\
+  Done (with \(m\)-sweep) \\
 E2 & How much smaller can \(\thresh\) be and still meet \(\delta\)? &
   slack in the Chernoff and union bounds (\cref{sec:correctness}) & Done \\
 E3a & Capacity-matched payload: with the same byte budget \(B\), how does
@@ -52,12 +50,12 @@ E3a & Capacity-matched payload: with the same byte budget \(B\), how does
 E3b & Equal target: with each baseline configured from its formula for the
   \((\varepsilon,\delta)\) pairs of E1, does it meet \(\delta\)? &
   whether matching standard error gives the \((\varepsilon,\delta)\)
-  guarantee (\cref{sec:baselines}) & Planned \\
+  guarantee (\cref{sec:baselines}) & Done \\
 E4 & Does stream order change the empirical error distribution? &
   guarantee holds for any fixed order (\cref{sec:problem}) &
-  Partial (no baselines) \\
-E5 & Do the results hold on real streams? & E1 and E3 on real data &
-  Planned \\
+  Done (CVM and baselines) \\
+E5 & Do the results hold on real streams? & E1 and E3a on two public web
+  logs & Done \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -128,15 +126,29 @@ S3 Zipf & \(m\) draws from \([n]\), \(n = 10^6\),
   heavy-tailed synthetic data; repeats must count once & E1, E2, E3 \\
 S4 reordered & S3 shuffled, sorted, in bursts, new items last & 23,999 &
   favourable and unfavourable orders & E4 \\
-R1, R2 & two public logs & --- & real data (final report) & E5 \\
+R1 NASA & client host of the first \(10^6\) requests of the NASA Kennedy
+  Space Center web log, July 1995 & 50,854 & real web traffic & E5 \\
+R2 ClarkNet & client host of the first \(10^6\) requests of the ClarkNet
+  web log, 28 August 1995 & 58,744 & real web traffic & E5 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \Cref{tab:workloads} lists the workloads and the experiments that use them:
-S1--S3 serve E1, E2 and E3, and S4 serves E4. We generate each stream once from a fixed seed, so it and its exact \(\Fzero\)
+S1--S3 serve E1, E2 and E3, S4 serves E4, and R1--R2 serve E5. We generate each synthetic stream once from a fixed seed, so it and its exact \(\Fzero\)
 are known, and it is fixed before any algorithm run, as in \cref{thm:main}; an
 adaptive adversary is not tested. Details are in \cref{tab:streams}.
+
+The real streams come from two HTTP request logs of the Internet Traffic
+Archive \citep{ita-traces}: the NASA Kennedy Space Center server
+(July 1995) and the ClarkNet Internet provider (28 August 1995). Each line
+is one request; the stream item is its first field, the requesting host (a
+host name or IP address, kept as a string). We take the first \(10^6\)
+requests of each log in their original time order, so the streams carry
+the bursts and repetitions of real traffic: the most frequent host issues
+9,374 requests in R1 and 3,978 in R2, while 31\% of R1's hosts and 41\% of
+R2's make at most five. \(\Fzero\) is counted exactly. The SHA-256 digests of the two files are
+recorded in the run manifest (\cref{tab:run-manifest}).
 
 \subsubsection{Parameters and runs}
 \label{sec:parameters}
@@ -157,12 +169,11 @@ the product of the factors it varies:
 \item[E1 (accuracy).]
   3 streams (S1--S3, \cref{tab:workloads}) \(\times\) 3 values of \(\varepsilon\) \(\times\)
   2 values of \(\delta\) \(=\) \textbf{18 configurations} (36,000 runs).
-  For a future scaling check of the space and time claims, the E1 design also
-  includes S2 at \(m \in \{10^4, 10^5, 10^6\}\) with \(\varepsilon = 0.2\),
+  To check how space and time scale, the \(m\)-sweep runs S2 at
+  \(m \in \{10^4, 10^5, 10^6\}\) with \(\varepsilon = 0.2\),
   \(\delta = 0.1\) and 200 seeds each: 3 \(m\) values \(=\)
-  \textbf{3 configurations} (600 runs); this \(m\)-sweep has not yet been
-  run. In the design, \(\thresh\) grows only with \(\log m\) while \(\Fzero\)
-  grows with \(m\).
+  \textbf{3 configurations} (600 runs). On S2, \(\Fzero = m\), so
+  \(\thresh\) grows only with \(\log m\) while \(\Fzero\) grows with \(m\).
 \item[E2 (threshold conservatism).]
   3 streams \(\times\) 9 threshold scales \(c = 1, 1/2, \dots, 1/256\) at
   \(\varepsilon = 0.2\), \(\delta = 0.1\) \(=\) \textbf{27 configurations}
@@ -187,14 +198,19 @@ the product of the factors it varies:
   \(\varepsilon = 0.3\) and \(0.5\)). Per stream this gives
   2 HyperLogLog \(+\) 3 KMV standard-error \(+\) 6 KMV Chebyshev settings
   \(= 11\), and 3 streams \(\times\) 11 \(=\) \textbf{33 configurations}
-  (66,000 runs, planned). E3b therefore tests whether matching the standard
+  (66,000 runs). E3b therefore tests whether matching the standard
   error, as is usual for sketches, gives the same failure rate as the
   \((\varepsilon,\delta)\) guarantee.
 \item[E4 (stream order).]
   S3 in 4 orders (S4, \cref{tab:workloads}) \(\times\) 2 threshold scales (\(c = 1\) and \(1/16\))
   \(=\) \textbf{8 configurations} for CVM (16,000 runs). E4 is repeated for
   HyperLogLog and KMV at \(B = 1\)~KiB: 4 orders \(\times\) 2 estimators
-  \(=\) \textbf{8 configurations} (16,000 runs, planned).
+  \(=\) \textbf{8 configurations} (16,000 runs).
+\item[E5 (real streams).]
+  On each of R1 and R2 (\(m = 10^6\)), CVM at the six
+  \((\varepsilon,\delta)\) pairs of E1, as in E1, and CVM, HyperLogLog and
+  KMV at the E3a budgets \(B = 1\)~KiB and 8~KiB: 2 streams \(\times\)
+  \((6 + 2 \times 3)\) \(=\) \textbf{24 configurations} (48,000 runs).
 \end{description}
 
 E3 fixes one side of the accuracy--memory trade-off at a time. We do not
@@ -204,9 +220,9 @@ separated from differences in space.
 
 \Cref{tab:setup} summarises the setup; the thresholds are listed in
 \cref{tab:tau,tab:tauc}, and the E3 settings in \cref{tab:e3-params}.
-The completed data contain \(18 + 27 + 90 + 8 = 143\) configurations and
-286,000 runs; \(3 + 33 + 8 = 44\) configurations (82,600 runs) are still
-planned (\cref{tab:configs}).
+In total the experiments comprise
+\(18 + 3 + 27 + 90 + 33 + 16 + 24 = 211\) configurations and 416,600 runs
+(\cref{tab:configs}).
 
 \begin{table}[htbp]
 \centering\small
@@ -216,7 +232,7 @@ planned (\cref{tab:configs}).
 \toprule
 Choice & Setting & Why \\
 \midrule
-Streams & S1--S3, \(m = 10^5\) (S4 for E4) &
+Streams & S1--S3, \(m = 10^5\) (S4 for E4); R1--R2, \(m = 10^6\) (E5) &
   \(\Fzero \gg \thresh\); runs take minutes \\
 \(\varepsilon, \delta\) & \(\{0.2, 0.3, 0.5\} \times \{0.01, 0.1\}\) &
   \(\thresh\) below every \(\Fzero\) \\
@@ -233,6 +249,8 @@ E3 & E3a: \(B = 64\)~B to 32~KiB; E3b: E1 grid, formula settings &
   one side of the trade-off fixed; tests RSE matching \\
 E4 & \(c = 1\) and \(c = 1/16\); baselines at \(B = 1\)~KiB &
   at \(c = 1\) errors are too small to show order effects \\
+E5 & E1 targets; E3a at \(B = 1\)~KiB and 8~KiB &
+  repeats the two main questions on real traffic \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -251,11 +269,20 @@ run is a deterministic function of its configuration and seed. Each completed
 run is appended as one row to a CSV file, including runs that return \(\bot\);
 the analysis pipeline reads these files without modifying them.
 Implementation details and the commands that reproduce the pipeline are in
-\cref{tab:impl}. The CSV schema records the algorithm and stream seeds, but
-the machine model, CPU, RAM, operating system, and exact repository release
-were not archived with the legacy runs. Their accuracy and logical-state
-measurements remain usable; their wall-clock timings are provisional and must
-not be used for cross-machine conclusions.
+\cref{tab:impl}. Every invocation of \texttt{experiments.run\_all} appends
+a record to a manifest next to its CSV file
+(\texttt{results/<name>.manifest.json}) with the CPU model, number of
+logical CPUs, RAM, operating system, Python and library versions, worker
+count, wall time, Git commit and, for real streams, the size and SHA-256
+digest of each log file. E1, E2, E4, E3b, E5 and the \(m\)-sweep were all
+run, or rerun, on one machine with such a manifest
+(\cref{tab:run-manifest}); their timings are comparable with one another.
+The CVM experiments (E1, its \(m\)-sweep, E2 and E4) ran with 6 worker
+processes, as many as the CPU has performance cores, to limit contention;
+the experiments with hash-based baselines (E3b, the E4 baselines, E5) ran
+with 14, so their times are compared only within each experiment.
+Only E3a predates the manifest; its accuracy and logical-state measurements
+are used, its timings are not.
 
 \subsubsection{Metrics and analysis}
 \label{sec:metrics}
@@ -397,11 +424,53 @@ values of \(\delta\) (\cref{tab:e1-accuracy}).
     1.1\% to 33\% of the \(\Fzero\) items the exact counter stores. The number
     of halvings \(h\) is always within one of
     \(\lceil\log_2(\Fzero/\thresh)\rceil\).
-  \item \emph{Time.} The halving work \(h\thresh/m\) stays below 0.32 coin
-    flips per item; at fixed \(m\) it grows with \(\thresh\), and whether it
-    stays flat in \(m\) awaits the \(m\)-sweep. Wall-clock times are withheld
-    (\cref{sec:results}).
+  \item \emph{Space against \(m\).} In the \(m\)-sweep
+    (\cref{tab:e1-msweep}), \(\Fzero = m\) grows 100-fold while \(\thresh\)
+    grows from 5,883 to 7,877, by the factor
+    \(\log_2(8\cdot 10^7)/\log_2(8\cdot 10^5) = 1.34\) that the formula
+    predicts. The largest sample equals \(\thresh\) in every run, so the
+    stored fraction of \(\Fzero\) falls from 59\% to 0.8\%. No run failed;
+    the largest error was \(0.044\), a fifth of \(\varepsilon\).
+  \item \emph{Time.} The halving work \(h\thresh/m\) stays below 0.6 coin
+    flips per item in every configuration. At fixed \(m\) it grows with
+    \(\thresh\) (\cref{tab:e1-time}), but it falls as \(m\) grows
+    (0.59, 0.28 and 0.06 for \(m = 10^4, 10^5, 10^6\)), because the
+    total halving work, about \(\thresh(\log_2(\Fzero/\thresh) + 1)\), grows
+    only logarithmically in \(\Fzero\) and is spread over more items. The
+    measured time per item behaves the same way. Over the 256-fold range of
+    thresholds of E2 the mean time grows from 116--122~ns per item at
+    \(c = 1/256\) to 146--192~ns at \(c = 1\), at most 1.6-fold, and in the
+    \(m\)-sweep it falls from 180 to 115~ns as \(m\) grows. Neither
+    measurement grows with \(m\), as the expected amortised \(O(1)\) bound of
+    \cref{sec:time} requires; the residual growth with \(\thresh\) at fixed
+    \(m\) is the thinning work itself, which the bound treats as a constant
+    per item. Times are from one machine (\cref{tab:run-manifest}) and
+    include Python interpreter overhead; they compare configurations, not
+    implementations.
 \end{itemize}
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\caption{E1 \(m\)-sweep: CVM on S2 (\(\Fzero = m\)) at \(\varepsilon = 0.2\),
+\(\delta = 0.1\), 200 runs per row. Failures count runs with \(\bot\) or
+relative error above \(\varepsilon\); \(h\thresh/m\) is the mean halving work
+in coin flips per item; the time is the wall-clock time per item over the
+whole stream.}
+\label{tab:e1-msweep}
+\input{tables/e1_msweep}
+\end{table}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{E1 time against the threshold, from the E2 runs (\(m = 10^5\),
+\(\varepsilon = 0.2\), \(\delta = 0.1\), threshold scaled by \(c\); 2,000
+runs per cell): mean time per item in ns with its 95\% confidence interval,
+and the mean halving work \(h\thresh_c/m\) in coin flips per item.}
+\label{tab:e1-time}
+\input{tables/e1_time}
+\end{table}
 
 \begin{table}[htbp]
 \centering\footnotesize

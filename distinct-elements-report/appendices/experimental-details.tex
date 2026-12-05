@@ -112,36 +112,48 @@ S4 reordered & The items of S3 in four orders: \emph{random} (shuffled),
 
 \begin{table}[htbp]
 \centering\small
-\caption{Completed configurations first, followed by planned full grids. Each
-configuration uses 2,000 algorithm seeds except the planned \(m\)-sweep.}
+\caption{All experiment configurations, with the key that runs each one
+(\texttt{python -m experiments.run\_all <key>}). Each configuration uses
+2,000 algorithm seeds except the \(m\)-sweep (200).}
 \label{tab:configs}
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xrr@{}}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xlrr@{}}
 \toprule
-Exp. & Parameters & Configs & Runs \\
+Exp. & Parameters & Key & Configs & Runs \\
 \midrule
 E1 & S1--S3; \(\varepsilon \in \{0.2, 0.3, 0.5\}\);
-  \(\delta \in \{0.01, 0.1\}\); \(c = 1\) & 18 & 36,000 \\
+  \(\delta \in \{0.01, 0.1\}\); \(c = 1\) & \texttt{E1} & 18 & 36,000 \\
+E1 (\(m\)-sweep) & S2; \(m \in \{10^4, 10^5, 10^6\}\);
+  \(\varepsilon = 0.2\); \(\delta = 0.1\); 200 seeds & \texttt{E1m} & 3 & 600 \\
 E2 & S1--S3; \(\varepsilon = 0.2\); \(\delta = 0.1\);
-  \(c \in \{2^0, \dots, 2^{-8}\}\) & 27 & 54,000 \\
-E4 & S4 in 4 orders; \(\varepsilon = 0.2\); \(\delta = 0.1\);
-  \(c \in \{1, 1/16\}\) & 8 & 16,000 \\
-\midrule
+  \(c \in \{2^0, \dots, 2^{-8}\}\) & \texttt{E2} & 27 & 54,000 \\
 E3a & S1--S3; CVM, HyperLogLog, KMV;
-  \(B \in \{2^6, \dots, 2^{15}\}\) bytes & 90 & 180,000 \\
-\midrule
-Total (completed) & & 143 & 286,000 \\
-\midrule
-E1 (\(m\)-sweep; planned) & S2; \(m \in \{10^4, 10^5, 10^6\}\);
-  \(\varepsilon = 0.2\); \(\delta = 0.1\); 200 seeds & 3 & 600 \\
+  \(B \in \{2^6, \dots, 2^{15}\}\) bytes & \texttt{E3a} & 90 & 180,000 \\
 E3b & S1--S3; HyperLogLog and KMV at nominal RSE, KMV at the Chebyshev
   setting; \(\varepsilon\) and \(\delta\) of E1 (each distinct RSE
-  setting once) & 33 & 66,000 \\
-E4 (baselines) & S4 in 4 orders; HyperLogLog and KMV at \(B = 1\)~KiB & 8 &
-  16,000 \\
+  setting once) & \texttt{E3b} & 33 & 66,000 \\
+E4 & S4 in 4 orders; \(\varepsilon = 0.2\); \(\delta = 0.1\);
+  \(c \in \{1, 1/16\}\) & \texttt{E5} & 8 & 16,000 \\
+E4 (baselines) & S4 in 4 orders; HyperLogLog and KMV at \(B = 1\)~KiB &
+  \texttt{E5b} & 8 & 16,000 \\
+E5 & R1, R2 (\(m = 10^6\)); CVM at the E1 targets; CVM, HyperLogLog, KMV
+  at \(B \in \{1, 8\}\)~KiB & \texttt{Real} & 24 & 48,000 \\
 \midrule
-Total (planned) & & 44 & 82,600 \\
+Total & & & 211 & 416,600 \\
 \bottomrule
 \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Run manifests (\texttt{results/*.manifest.json}): the runs behind
+each result file, the worker processes, the total wall time and the
+repository commit. ``Modified'' marks runs made from a working tree with
+changes not yet committed, here the harness additions of the same branch.
+All ran on one machine: Intel Core i5-14400F (16 logical CPUs, 31.8~GiB RAM),
+Windows~11, CPython~3.15.2, NumPy~2.5.5, pandas~3.1.2. E3a predates the
+manifest and is not listed.}
+\label{tab:run-manifest}
+\input{tables/run_manifest}
 \end{table}
 
 \begin{table}[htbp]

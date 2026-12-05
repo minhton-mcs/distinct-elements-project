@@ -1,7 +1,8 @@
 """Experiment definitions.
 
 Harness names differ from the report: harness E5 (stream order) is report E4, and
-E5b (e5_baselines) is its HyperLogLog/KMV part. E3a/E3b are report E3; real logs are not yet added.
+E5b (e5_baselines) is its HyperLogLog/KMV part. E3a/E3b are report E3, E1m is the
+E1 m-sweep, and Real (real_streams) is report E5 on two public web logs.
 Run them with the run_all keys, e.g. ``python -m experiments.run_all E3a E3b E5b``.
 """
 from estimators.hyperloglog import hll_b_for_rse
@@ -24,6 +25,16 @@ def e1():
     return [{"experiment": "E1", "estimator": "cvm", "est_params": {"eps": e, "delta": d},
              "stream": kind, "stream_params": sp, "m": M, "stream_seed": 0, "n_seeds": SEEDS}
             for kind, sp in STREAMS.values() for e in EPS for d in (0.01, 0.1)]
+
+
+E1M_LENGTHS = (10 ** 4, 10 ** 5, 10 ** 6)
+
+
+def e1_msweep():
+    """E1 m-sweep: space and time against m.  S2 (F0 = m) at eps=0.2, delta=0.1, 200 seeds each."""
+    return [{"experiment": "E1m", "estimator": "cvm", "est_params": {"eps": 0.2, "delta": 0.1},
+             "stream": "all_distinct", "stream_params": {}, "m": m, "stream_seed": 0, "n_seeds": 200}
+            for m in E1M_LENGTHS]
 
 
 E2_SCALES = [1, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64, 1 / 128, 1 / 256]
@@ -87,3 +98,30 @@ def e5_baselines():
              "stream": "reordered", "stream_params": {"base": "zipf", "s": 1.1, "n_values": 10 * M, "order": o},
              "m": M, "stream_seed": 0, "n_seeds": SEEDS}
             for est, p in (("hll", {"b": 10}), ("kmv", {"k": 128})) for o in E5_ORDERS]
+
+
+# Report E5: the client-host field of the first 10^6 requests of two public 1995 web-server
+# logs from the Internet Traffic Archive (https://ita.ee.lbl.gov/html/traces.html).
+# Download them into data/ (see README); they are not committed.
+REAL_M = 10 ** 6
+REAL_STREAMS = {  # name -> stream_params for the "log" stream kind
+    "R1 NASA": {"path": "data/NASA_access_log_Jul95.gz", "field": 0},
+    "R2 ClarkNet": {"path": "data/clarknet_access_log_Aug28.gz", "field": 0},
+}
+REAL_BUDGETS = (1024, 8192)
+
+
+def real_streams():
+    """Report E5: E1 (CVM at the six (eps, delta) targets) and E3a (equal budget, two budgets)
+    on each real log."""
+    out = []
+    for sp in REAL_STREAMS.values():
+        out += [{"experiment": "Real", "estimator": "cvm", "est_params": {"eps": e, "delta": d},
+                 "stream": "log", "stream_params": sp, "m": REAL_M, "stream_seed": 0, "n_seeds": SEEDS}
+                for e in EPS for d in (0.01, 0.1)]
+        out += [{"experiment": "Real", "estimator": est, "est_params": p, "memory_budget_bytes": b,
+                 "stream": "log", "stream_params": sp, "m": REAL_M, "stream_seed": 0, "n_seeds": SEEDS}
+                for b in REAL_BUDGETS
+                for est, p in (("cvm", {"thresh": b // 8}), ("hll", {"b": b.bit_length() - 1}),
+                               ("kmv", {"k": b // 8}))]
+    return out

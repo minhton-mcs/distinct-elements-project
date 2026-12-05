@@ -34,19 +34,18 @@ several streams, and analyse the extended estimator's space and accuracy.
 
 \subsubsection{Experiments}
 
+The planned experiment grid (E1 with its \(m\)-sweep, E2, E3a, E3b, E4 for
+all estimators, and E5 on two real logs) is complete
+(\cref{sec:results}). The remaining experimental work extends it:
 \begin{itemize}
-  \item \textbf{CVM against the baselines.} We will compare CVM with the
-    baselines in more settings: the equal-target comparison E3b
-    (33 configurations), the baseline part of the order study E4
-    (8 configurations), and the added estimator.
+  \item \textbf{Added estimator.} Run the off-the-shelf estimator through
+    E3a, E3b and E5 once it is chosen.
   \item \textbf{Extended CVM.} We will benchmark the sliding-window or merged
     estimator against the single-stream CVM and the baselines.
-  \item \textbf{Real data.} We will run experiment E5 on real streams.
-  \item \textbf{Robustness.} We will repeat E1 on several stream seeds and at
-    different stream lengths.
-  \item \textbf{Update time.} We will rerun the experiments with a run
-    manifest that records the machine, operating system and software
-    versions, so that the measured time per item can be reported. For CVM it
-    will be compared, across thresholds and stream lengths, with the
-    expected amortised \(O(1)\) bound of \cref{sec:time}.
+  \item \textbf{Robustness.} Repeat E1 on several stream seeds, so that the
+    conclusions do not rest on one stream per workload, and E2 at
+    \(\delta = 0.01\) and on the real logs, where the conservatism factor is
+    so far measured only on synthetic streams.
+  \item \textbf{Reviewed implementation.} Rerun the CVM experiments with the
+    team's reviewed implementation in place of the reference implementation.
 \end{itemize}

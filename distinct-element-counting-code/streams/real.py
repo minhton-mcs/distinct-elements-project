@@ -9,15 +9,20 @@ import io
 
 
 def iter_log(path: str, field: int = 0, sep=None, limit=None, encoding="latin-1"):
-    """Yield the chosen field of each line (lines that are too short are skipped)."""
+    """Yield the chosen field of each line, at most `limit` items (lines that are too short,
+    such as blank lines, are skipped and do not count towards the limit)."""
+    if limit is not None and limit <= 0:
+        return
     opener = gzip.open if path.endswith(".gz") else open
+    n = 0
     with opener(path, "rb") as raw:
-        for i, line in enumerate(io.TextIOWrapper(raw, encoding=encoding, errors="replace")):
-            if limit is not None and i >= limit:
-                break
+        for line in io.TextIOWrapper(raw, encoding=encoding, errors="replace"):
             parts = line.split(sep)
             if len(parts) > field:
                 yield parts[field]
+                n += 1
+                if limit is not None and n >= limit:
+                    break
 
 
 def load_log(path: str, field: int = 0, sep=None, limit=None):
